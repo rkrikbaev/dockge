@@ -335,6 +335,28 @@ export default defineComponent({
         },
 
         /**
+         * The environment of the service as an object (compose allows both a list and a map)
+         */
+        serviceEnvironment() {
+            const environment = this.envsubstService.environment;
+            const result = {};
+            if (Array.isArray(environment)) {
+                for (const item of environment) {
+                    const text = String(item);
+                    const eq = text.indexOf("=");
+                    if (eq > 0) {
+                        result[text.substring(0, eq).trim()] = text.substring(eq + 1);
+                    }
+                }
+            } else if (environment && typeof environment === "object") {
+                for (const key in environment) {
+                    result[key] = environment[key] == null ? "" : String(environment[key]);
+                }
+            }
+            return result;
+        },
+
+        /**
          * Ports actually published by Docker for the running container(s) of this service.
          * undefined if not running, then the ports of compose.yaml are shown.
          */
@@ -410,12 +432,40 @@ export default defineComponent({
         },
 
         parsePort(port) {
+            let result;
             if (this.stack.endpoint) {
-                return parseDockerPort(port, this.stack.primaryHostname);
+                result = parseDockerPort(port, this.stack.primaryHostname);
             } else {
                 let hostname = this.$root.info.primaryHostname || location.hostname;
-                return parseDockerPort(port, hostname);
+                result = parseDockerPort(port, hostname);
             }
+            return {
+                ...result,
+                url: this.applyUrlOptions(result.url),
+            };
+        },
+
+        /**
+         * Adjust a port link with the service's environment variables:
+         * DOCKGE_URL_SCHEME (e.g. https) replaces the scheme,
+         * DOCKGE_URL_PATH (e.g. /fp/studio) is appended after the port.
+         * @param url The link built from the port
+         * @returns The adjusted link
+         */
+        applyUrlOptions(url) {
+            const env = this.serviceEnvironment;
+            const scheme = (env.DOCKGE_URL_SCHEME || "").trim().replace(/:\/*$/, "");
+            if (scheme) {
+                url = url.replace(/^[a-z]+:/i, scheme + ":");
+            }
+            let path = (env.DOCKGE_URL_PATH || "").trim();
+            if (path) {
+                if (!path.startsWith("/") && !path.startsWith("?") && !path.startsWith("#")) {
+                    path = "/" + path;
+                }
+                url += path;
+            }
+            return url;
         },
         remove() {
             delete this.jsonObject.services[this.name];
