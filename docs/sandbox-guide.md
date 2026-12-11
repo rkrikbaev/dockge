@@ -144,6 +144,8 @@ services:
           memory: 32G
     volumes:
       - /opt/fp-sandbox/faceplate:/mnt/faceplate-source:ro
+    environment:
+      - DOCKGE_URL_PATH=/fp/studio
     working_dir: /opt
     command:
       - /bin/sh
