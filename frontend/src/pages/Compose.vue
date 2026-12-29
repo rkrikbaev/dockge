@@ -272,8 +272,19 @@
             </div>
 
             <!-- Delete Dialog -->
-            <BModal v-model="showDeleteDialog" :cancelTitle="$t('cancel')" :okTitle="$t('deleteStack')" okVariant="danger" @ok="deleteDialog">
-                {{ globalStack?.isSandbox ? $t("deleteSandboxMsg") : $t("deleteStackMsg") }}
+            <BModal v-model="showDeleteDialog" :cancelTitle="$t('cancel')" :okTitle="deleteWithFiles ? $t('deleteStackWithFiles') : $t('deleteContainers')" okVariant="danger" @ok="deleteDialog">
+                <!-- A sandbox is always deleted completely -->
+                <template v-if="globalStack?.isSandbox">{{ $t("deleteSandboxMsg") }}</template>
+                <template v-else>
+                    <p>{{ $t("deleteStackMsg") }}</p>
+                    <div class="form-check">
+                        <input id="delete-files" v-model="deleteFiles" class="form-check-input" type="checkbox">
+                        <label class="form-check-label" for="delete-files">{{ $t("deleteStackFiles") }}</label>
+                    </div>
+                    <div class="small mt-2" :class="deleteFiles ? 'text-danger' : 'text-secondary'">
+                        {{ deleteFiles ? $t("deleteStackFilesWarning") : $t("deleteStackKeepFiles") }}
+                    </div>
+                </template>
             </BModal>
         </div>
     </transition>
@@ -380,12 +391,20 @@ export default {
             isEditMode: false,
             submitted: false,
             showDeleteDialog: false,
+            deleteFiles: false,
             newContainerName: "",
             stopServiceStatusTimeout: false,
             stopDockerStatsTimeout: false,
         };
     },
     computed: {
+
+        /**
+         * Whether the delete dialog removes the stack folder too
+         */
+        deleteWithFiles() {
+            return this.deleteFiles || !!this.globalStack?.isSandbox;
+        },
         endpointDisplay() {
             return this.$root.endpointDisplayFunction(this.endpoint);
         },
@@ -468,6 +487,13 @@ export default {
         },
     },
     watch: {
+        // Deleting the files must be chosen every time
+        showDeleteDialog(visible) {
+            if (visible) {
+                this.deleteFiles = false;
+            }
+        },
+
         "stack.composeYAML": {
             handler() {
                 if (this.editorFocus) {
@@ -743,6 +769,12 @@ export default {
         },
 
         deleteDialog() {
+            // Only the containers: the stack folder stays on the disk and in the list
+            if (!this.deleteWithFiles) {
+                this.downStack();
+                return;
+            }
+
             this.$root.emitAgent(this.endpoint, "deleteStack", this.stack.name, (res) => {
                 this.$root.toastRes(res);
                 if (res.ok) {
