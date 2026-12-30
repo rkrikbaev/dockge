@@ -7,7 +7,7 @@ import DashboardHome from "./pages/DashboardHome.vue";
 import Console from "./pages/Console.vue";
 import Compose from "./pages/Compose.vue";
 import ContainerTerminal from "./pages/ContainerTerminal.vue";
-import ContainerFiles from "./pages/ContainerFiles.vue";
+import FileManager from "./pages/FileManager.vue";
 import Templates from "./pages/Templates.vue";
 
 const Settings = () => import("./pages/Settings.vue");
@@ -53,8 +53,13 @@ const routes = [
                             },
                             {
                                 path: "/files/:stackName/:serviceName",
-                                component: ContainerFiles,
+                                component: FileManager,
                                 name: "containerFiles",
+                            },
+                            {
+                                path: "/files/:stackName",
+                                component: FileManager,
+                                name: "stackFiles",
                             },
                             {
                                 path: "/terminal/:stackName/:serviceName/:type/:endpoint",

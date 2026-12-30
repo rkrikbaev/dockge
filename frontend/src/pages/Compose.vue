@@ -85,6 +85,12 @@
                 </div>
                 <input ref="importFile" type="file" class="d-none" accept=".json,.yaml,.yml,application/json,application/x-yaml,text/yaml" @change="importStack">
 
+                <!-- Files in the stack folder (this host only) -->
+                <router-link v-if="!isEditMode && $root.canOperate && !endpoint" class="btn btn-normal me-2" :to="{ name: 'stackFiles', params: { stackName: stack.name } }">
+                    <font-awesome-icon icon="folder-open" class="me-1" />
+                    {{ $t("containerFiles") }}
+                </router-link>
+
                 <button v-if="isEditMode && !isAdd" class="btn btn-normal" :disabled="processing" @click="discardStack">{{ $t("discardStack") }}</button>
                 <!-- Operators can delete the stacks launched from a template -->
                 <button v-if="!isEditMode && ($root.isAdmin || ($root.canOperate && globalStack?.isSandbox))" class="btn btn-danger" :disabled="processing" @click="showDeleteDialog = !showDeleteDialog">

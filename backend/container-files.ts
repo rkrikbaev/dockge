@@ -14,7 +14,7 @@ import { Stack } from "./stack";
  */
 
 export const MAX_UPLOAD_SIZE = 4 * 1024 * 1024 * 1024;     // 4 GiB
-const MAX_LIST_ENTRIES = 5000;
+export const MAX_LIST_ENTRIES = 5000;
 
 // Name of a tar entry (ustar "name" field)
 const MAX_FILE_NAME_BYTES = 100;

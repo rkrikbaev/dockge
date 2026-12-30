@@ -14,6 +14,14 @@ import {
     ContainerDownload,
     ContainerUpload
 } from "../socket-handlers/container-files-socket-handler";
+import {
+    STACK_FILE_DOWNLOAD_LINK,
+    STACK_FILE_UPLOAD_LINK,
+    StackFileDownload,
+    StackFileUpload
+} from "../socket-handlers/stack-files-socket-handler";
+import { StackFiles } from "../stack-files";
+import { pipeline } from "stream/promises";
 
 export class MainRouter extends Router {
     create(app: Express, server: DockgeServer): ExpressRouter {
@@ -201,6 +209,73 @@ export class MainRouter extends Router {
                     child.kill();
                 }
             });
+        });
+
+        // Download a file of a stack folder. The link is created by "createStackFileDownload".
+        router.get("/api/stack-files/download/:token", async (request, response) => {
+            const download = consumeOneTimeToken<StackFileDownload>(STACK_FILE_DOWNLOAD_LINK, request.params.token);
+
+            if (!download) {
+                response.status(404).send("The download link is invalid or expired.");
+                return;
+            }
+
+            try {
+                const files = await StackFiles.open(server, download.stackName, download.isAdmin);
+                const { handle, size } = await files.openFile(download.path);
+
+                response.setHeader("Content-Type", "application/octet-stream");
+                response.setHeader("Content-Disposition", attachmentHeader(path.posix.basename(download.path)));
+                response.setHeader("Content-Length", size);
+
+                if (size === 0) {
+                    await handle.close();
+                    response.end();
+                    return;
+                }
+                // Not more than the announced size, the file may be growing. The stream closes the file.
+                await pipeline(handle.createReadStream({
+                    start: 0,
+                    end: size - 1,
+                }), response);
+            } catch (e) {
+                log.error("stack-files", `Download of ${download.path} of ${download.stackName} failed: ${e}`);
+                if (response.headersSent) {
+                    response.destroy();
+                } else {
+                    response.status(404).send("The file cannot be read.");
+                }
+            }
+        });
+
+        // Upload a file into a stack folder (raw request body). The link is created by "createStackFileUpload".
+        router.put("/api/stack-files/upload/:token", async (request, response) => {
+            const upload = consumeOneTimeToken<StackFileUpload>(STACK_FILE_UPLOAD_LINK, request.params.token);
+
+            if (!upload) {
+                response.status(404).json({
+                    ok: false,
+                    msg: "The upload link is invalid or expired.",
+                });
+                return;
+            }
+
+            try {
+                const files = await StackFiles.open(server, upload.stackName, upload.isAdmin);
+                await files.upload(upload.dir, upload.fileName, upload.overwrite, upload.size, request);
+                response.json({
+                    ok: true,
+                });
+            } catch (e) {
+                log.error("stack-files", `Upload of ${upload.fileName} to ${upload.stackName}:${upload.dir} failed: ${e}`);
+                if (!response.headersSent && !response.destroyed) {
+                    response.status(500).json({
+                        ok: false,
+                        msg: e instanceof Error ? e.message : "uploadFailed",
+                        msgi18n: true,
+                    });
+                }
+            }
         });
 
         return router;

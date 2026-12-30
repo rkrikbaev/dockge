@@ -1,7 +1,12 @@
 <template>
     <transition name="slide-fade" appear>
         <div>
-            <h1 class="mb-3">{{ $t("containerFiles") }} - {{ serviceName }} ({{ stackName }})</h1>
+            <h1 class="mb-3">
+                {{ $t("containerFiles") }} -
+                <template v-if="isStackFolder"><router-link :to="'/compose/' + stackName">{{ stackName }}</router-link></template>
+                <template v-else>{{ serviceName }} ({{ stackName }})</template>
+            </h1>
+            <div v-if="isStackFolder" class="small text-secondary mb-3">{{ $t("stackFilesDescription") }}</div>
 
             <!-- Toolbar -->
             <div class="d-flex flex-wrap gap-2 mb-3">
@@ -17,6 +22,10 @@
                 <button class="btn btn-primary" :disabled="loading || uploading" @click="$refs.uploadFile.click()">
                     <font-awesome-icon icon="upload" class="me-1" />
                     {{ $t("uploadFiles") }}
+                </button>
+                <button v-if="isStackFolder" class="btn btn-normal" :disabled="loading || uploading" @click="showDirectoryDialog = true">
+                    <font-awesome-icon icon="folder" class="me-1" />
+                    {{ $t("newDirectory") }}
                 </button>
                 <input ref="uploadFile" type="file" class="d-none" multiple @change="uploadFiles">
             </div>
@@ -48,19 +57,29 @@
                             <tr v-for="entry in entries" :key="entry.name">
                                 <td class="file-name">
                                     <font-awesome-icon :icon="entry.isDirectory ? 'folder' : 'file'" class="me-2 file-icon" :class="{ directory: entry.isDirectory }" />
-                                    <a v-if="entry.isDirectory" href="#" @click.prevent="openPath(join(currentPath, entry.name))">{{ entry.name }}</a>
+                                    <a v-if="entry.isDirectory && !entry.isProtected" href="#" @click.prevent="openPath(join(currentPath, entry.name))">{{ entry.name }}</a>
                                     <span v-else>{{ entry.name }}</span>
                                     <font-awesome-icon v-if="entry.isSymlink" icon="link" class="ms-2 text-secondary" :title="$t('symlink')" />
                                 </td>
                                 <td class="text-end text-nowrap">{{ entry.isDirectory ? "" : formatSize(entry.size) }}</td>
                                 <td class="text-nowrap">{{ formatTime(entry.mtime) }}</td>
-                                <td class="text-end">
+                                <td v-if="entry.isProtected" class="text-end small text-secondary">{{ $t("adminOnly") }}</td>
+                                <td v-else class="text-end text-nowrap">
                                     <button
+                                        v-if="!isStackFolder || !entry.isDirectory"
                                         class="btn btn-sm btn-normal"
                                         :title="entry.isDirectory ? $t('downloadDirectory') : $t('downloadFile')"
                                         @click="download(entry)"
                                     >
                                         <font-awesome-icon icon="download" />
+                                    </button>
+                                    <button
+                                        v-if="isStackFolder"
+                                        class="btn btn-sm btn-danger ms-2"
+                                        :title="$t('deleteFile')"
+                                        @click="deleteEntry = entry"
+                                    >
+                                        <font-awesome-icon icon="trash" />
                                     </button>
                                 </td>
                             </tr>
@@ -72,8 +91,20 @@
             </div>
 
             <!-- Overwrite Dialog -->
-            <BModal :model-value="overwriteFiles !== null" :cancelTitle="$t('cancel')" :okTitle="$t('uploadFiles')" okVariant="danger" @update:model-value="overwriteFiles = null" @ok="startUpload(overwriteFiles)">
+            <BModal :model-value="overwriteFiles !== null" :cancelTitle="$t('cancel')" :okTitle="$t('uploadFiles')" okVariant="danger" @update:model-value="overwriteFiles = null" @ok="startUpload(overwriteFiles, true)">
                 {{ $t("confirmOverwriteFiles", [ overwriteNames ]) }}
+            </BModal>
+
+            <!-- Delete Dialog -->
+            <BModal :model-value="deleteEntry !== null" :cancelTitle="$t('cancel')" :okTitle="$t('deleteFile')" okVariant="danger" @update:model-value="deleteEntry = null" @ok="deleteFile(deleteEntry)">
+                {{ $t("confirmDeleteFile", [ deleteEntry?.name ]) }}
+            </BModal>
+
+            <!-- New Directory Dialog -->
+            <BModal v-model="showDirectoryDialog" :title="$t('newDirectory')" :cancelTitle="$t('cancel')" :okTitle="$t('createDirectory')" :okDisabled="directoryName.trim() === ''" @ok="createDirectory">
+                <form @submit.prevent="createDirectory">
+                    <input v-model="directoryName" class="form-control" :placeholder="$t('fileName')" spellcheck="false" />
+                </form>
             </BModal>
         </div>
     </transition>
@@ -98,6 +129,9 @@ export default {
             uploading: null,
             // Files waiting for the overwrite confirmation
             overwriteFiles: null,
+            deleteEntry: null,
+            showDirectoryDialog: false,
+            directoryName: "",
         };
     },
     computed: {
@@ -106,6 +140,12 @@ export default {
         },
         serviceName() {
             return this.$route.params.serviceName;
+        },
+        /**
+         * Files in the folder of the stack on the host, otherwise files of a container
+         */
+        isStackFolder() {
+            return !this.serviceName;
         },
         overwriteNames() {
             return (this.overwriteFiles ?? [])
@@ -139,7 +179,10 @@ export default {
 
         openPath(path) {
             this.loading = true;
-            this.$root.getSocket().emit("listContainerFiles", this.stackName, this.serviceName, path, (res) => {
+            const request = this.isStackFolder
+                ? [ "listStackFiles", this.stackName, path ]
+                : [ "listContainerFiles", this.stackName, this.serviceName, path ];
+            this.$root.getSocket().emit(...request, (res) => {
                 this.loading = false;
                 if (res.ok) {
                     this.currentPath = res.path;
@@ -161,13 +204,36 @@ export default {
 
         download(entry) {
             const path = this.join(this.currentPath, entry.name);
-            this.$root.getSocket().emit("createContainerFileDownload", this.stackName, this.serviceName, path, (res) => {
+            const request = this.isStackFolder
+                ? [ "createStackFileDownload", this.stackName, path ]
+                : [ "createContainerFileDownload", this.stackName, this.serviceName, path ];
+            this.$root.getSocket().emit(...request, (res) => {
                 if (res.ok) {
                     // Served with "Content-Disposition: attachment", so the page stays
                     window.location.href = this.$root.backendURL() + res.url;
                 } else {
                     this.$root.toastRes(res);
                 }
+            });
+        },
+
+        deleteFile(entry) {
+            this.$root.getSocket().emit("deleteStackFile", this.stackName, this.join(this.currentPath, entry.name), (res) => {
+                this.$root.toastRes(res);
+                this.openPath(this.currentPath);
+            });
+        },
+
+        createDirectory() {
+            const name = this.directoryName.trim();
+            this.showDirectoryDialog = false;
+            this.directoryName = "";
+            if (name === "") {
+                return;
+            }
+            this.$root.getSocket().emit("createStackDirectory", this.stackName, this.currentPath, name, (res) => {
+                this.$root.toastRes(res);
+                this.openPath(this.currentPath);
             });
         },
 
@@ -184,7 +250,7 @@ export default {
             }
         },
 
-        async startUpload(files) {
+        async startUpload(files, overwrite = false) {
             let index = 0;
             for (const file of files) {
                 index++;
@@ -195,7 +261,7 @@ export default {
                     percent: 0,
                 };
                 try {
-                    await this.uploadFile(file);
+                    await this.uploadFile(file, overwrite);
                     this.$root.toastSuccess(this.$t("fileUploaded", [ file.name ]));
                 } catch (e) {
                     this.$root.toastError(`${file.name}: ${e.message}`);
@@ -206,9 +272,12 @@ export default {
             this.openPath(this.currentPath);
         },
 
-        uploadFile(file) {
+        uploadFile(file, overwrite) {
             return new Promise((resolve, reject) => {
-                this.$root.getSocket().emit("createContainerFileUpload", this.stackName, this.serviceName, this.currentPath, file.name, file.size, (res) => {
+                const request = this.isStackFolder
+                    ? [ "createStackFileUpload", this.stackName, this.currentPath, file.name, file.size, overwrite ]
+                    : [ "createContainerFileUpload", this.stackName, this.serviceName, this.currentPath, file.name, file.size ];
+                this.$root.getSocket().emit(...request, (res) => {
                     if (!res.ok) {
                         reject(new Error(res.msgi18n ? this.$t(res.msg) : res.msg));
                         return;
@@ -235,7 +304,7 @@ export default {
                         if (result.ok) {
                             resolve();
                         } else {
-                            reject(new Error(result.msg));
+                            reject(new Error(result.msgi18n ? this.$t(result.msg) : result.msg));
                         }
                     };
                     xhr.onerror = () => reject(new Error(this.$t("uploadFailed")));

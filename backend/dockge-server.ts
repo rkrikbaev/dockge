@@ -41,6 +41,7 @@ import { isValidRole, ROLE_ADMIN } from "../common/roles";
 import { UserSocketHandler } from "./socket-handlers/user-socket-handler";
 import { ImageSocketHandler } from "./socket-handlers/image-socket-handler";
 import { ContainerFilesSocketHandler } from "./socket-handlers/container-files-socket-handler";
+import { StackFilesSocketHandler } from "./socket-handlers/stack-files-socket-handler";
 import { StackAccessSocketHandler } from "./socket-handlers/stack-access-socket-handler";
 import { TemplateSocketHandler } from "./socket-handlers/template-socket-handler";
 import { canAccessStack, getSandboxNames, loadStackAccess } from "./stack-access";
@@ -69,6 +70,7 @@ export class DockgeServer {
         new UserSocketHandler(),
         new ImageSocketHandler(),
         new ContainerFilesSocketHandler(),
+        new StackFilesSocketHandler(),
         new StackAccessSocketHandler(),
         new TemplateSocketHandler(),
     ];
