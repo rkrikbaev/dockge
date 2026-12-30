@@ -3,6 +3,7 @@ import fs, { promises as fsAsync } from "fs";
 import { log } from "./log";
 import yaml from "yaml";
 import { DockgeSocket, fileExists, ValidationError } from "./util-server";
+import os from "os";
 import path from "path";
 import {
     acceptedComposeFileNames,
@@ -636,33 +637,55 @@ export class Stack {
         }
     }
 
-    async startService(socket: DockgeSocket, serviceName: string) {
+    async startServices(socket: DockgeSocket, serviceNames: string[]) {
+        return await this.execServices(socket, serviceNames, "start", "up", "-d");
+    }
+
+    async stopServices(socket: DockgeSocket, serviceNames: string[]) {
+        return await this.execServices(socket, serviceNames, "stop", "stop");
+    }
+
+    async restartServices(socket: DockgeSocket, serviceNames: string[]) {
+        return await this.execServices(socket, serviceNames, "restart", "restart");
+    }
+
+    /**
+     * Run one docker compose command for the given services of this stack
+     */
+    protected async execServices(socket: DockgeSocket, serviceNames: string[], action: string, command: string, ...options: string[]): Promise<number> {
+        // Dockge would be killed in the middle of the command
+        const self = await Stack.getOwnService();
+        if (self && self.project === this.name && serviceNames.includes(self.service)) {
+            throw new ValidationError(`Dockge cannot ${action} its own container (${self.service}). Please use the command line on the host.`);
+        }
+
         const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "up", "-d", serviceName ], this.path);
+        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", this.getComposeOptions(command, ...options, ...serviceNames), this.path);
         if (exitCode !== 0) {
-            throw new Error(`Failed to start service ${serviceName}, please check logs for more information.`);
+            throw new Error(`Failed to ${action} ${serviceNames.join(", ")}, please check the terminal output for more information.`);
         }
 
         return exitCode;
     }
 
-    async stopService(socket: DockgeSocket, serviceName: string): Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "stop", serviceName ], this.path);
-        if (exitCode !== 0) {
-            throw new Error(`Failed to stop service ${serviceName}, please check logs for more information.`);
+    /**
+     * The compose project and service Dockge itself is running in.
+     * The hostname of a container is its ID by default. Undefined if Dockge is not running in a compose container.
+     */
+    protected static async getOwnService(): Promise<{ project: string, service: string } | undefined> {
+        try {
+            const res = await childProcessAsync.spawn("docker", [
+                "container", "inspect", "--format",
+                "{{index .Config.Labels \"com.docker.compose.project\"}}/{{index .Config.Labels \"com.docker.compose.service\"}}",
+                os.hostname(),
+            ], {
+                encoding: "utf-8",
+            });
+            const [ project, service ] = (res.stdout?.toString().trim() ?? "").split("/");
+            return project && service ? { project,
+                service } : undefined;
+        } catch (e) {
+            return undefined;
         }
-
-        return exitCode;
-    }
-
-    async restartService(socket: DockgeSocket, serviceName: string): Promise<number> {
-        const terminalName = getComposeTerminalName(socket.endpoint, this.name);
-        const exitCode = await Terminal.exec(this.server, socket, terminalName, "docker", [ "compose", "restart", serviceName ], this.path);
-        if (exitCode !== 0) {
-            throw new Error(`Failed to restart service ${serviceName}, please check logs for more information.`);
-        }
-
-        return exitCode;
     }
 }

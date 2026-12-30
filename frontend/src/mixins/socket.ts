@@ -4,6 +4,7 @@ import { defineComponent } from "vue";
 import jwtDecode from "jwt-decode";
 import { Terminal } from "@xterm/xterm";
 import { AgentSocket } from "../../../common/agent-socket";
+import { showVersionInFavicon } from "../favicon";
 import { hasRole, ROLE_ADMIN, ROLE_OPERATOR } from "../../../common/roles";
 
 let socket : Socket;
@@ -130,6 +131,8 @@ export default defineComponent({
         "info.version"(to, from) {
             if (from && from !== to) {
                 window.location.reload();
+            } else if (to) {
+                showVersionInFavicon(to);
             }
         },
     },

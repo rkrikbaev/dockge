@@ -207,6 +207,8 @@
     "invalidTemplateName": "Недопустимое имя шаблона.",
     "templateHasNoServices": "В compose.yaml нет сервисов.",
     "saveAsTemplate": "Сохранить как шаблон",
+    "selectAllContainers": "Выбрать все",
+    "selectContainer": "Выбрать {0}",
     "stackAccess": "Доступ",
     "stackAccessDescription": "Операторы и наблюдатели видят только назначенные им стеки.",
     "stackAccessNobody": "Никому не назначен.",

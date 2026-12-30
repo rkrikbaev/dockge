@@ -5,6 +5,32 @@ import { Stack } from "../stack";
 import { AgentSocket } from "../../common/agent-socket";
 import { isSandbox } from "../stack-access";
 
+/**
+ * The service events accept one service name or a list of names
+ */
+function parseServiceNames(value : unknown) : string[] {
+    const list = Array.isArray(value) ? value : [ value ];
+    // A name starting with "-" would be read as an option by docker compose
+    if (list.length === 0 || !list.every((name) => typeof(name) === "string" && /^[a-zA-Z0-9._][a-zA-Z0-9._-]*$/.test(name))) {
+        throw new ValidationError("Invalid service name");
+    }
+    return [ ...new Set(list as string[]) ];
+}
+
+function getServiceResult(serviceNames : string[], action : "Started" | "Stopped" | "Restarted") {
+    if (serviceNames.length === 1) {
+        return {
+            ok: true,
+            msg: `Service ${serviceNames[0]} ${action.toLowerCase()}`,
+        };
+    }
+    return {
+        ok: true,
+        msg: action,
+        msgi18n: true,
+    };
+}
+
 export class DockerSocketHandler extends AgentSocketHandler {
     create(socket : DockgeSocket, server : DockgeServer, agentSocket : AgentSocket) {
         // Do not call super.create()
@@ -265,17 +291,15 @@ export class DockerSocketHandler extends AgentSocketHandler {
             try {
                 checkLogin(socket);
 
-                if (typeof (stackName) !== "string" || typeof (serviceName) !== "string") {
-                    throw new ValidationError("Stack name and service name must be strings");
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
                 }
+                const serviceNames = parseServiceNames(serviceName);
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.startService(socket, serviceName);
+                await stack.startServices(socket, serviceNames);
                 stack.joinCombinedTerminal(socket); // Ensure the combined terminal is joined
-                callbackResult({
-                    ok: true,
-                    msg: "Service " + serviceName + " started"
-                }, callback);
+                callbackResult(getServiceResult(serviceNames, "Started"), callback);
                 server.sendStackList();
             } catch (e) {
                 callbackError(e, callback);
@@ -287,16 +311,14 @@ export class DockerSocketHandler extends AgentSocketHandler {
             try {
                 checkLogin(socket);
 
-                if (typeof (stackName) !== "string" || typeof (serviceName) !== "string") {
-                    throw new ValidationError("Stack name and service name must be strings");
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
                 }
+                const serviceNames = parseServiceNames(serviceName);
 
                 const stack = await Stack.getStack(server, stackName);
-                await stack.stopService(socket, serviceName);
-                callbackResult({
-                    ok: true,
-                    msg: "Service " + serviceName + " stopped"
-                }, callback);
+                await stack.stopServices(socket, serviceNames);
+                callbackResult(getServiceResult(serviceNames, "Stopped"), callback);
                 server.sendStackList();
             } catch (e) {
                 callbackError(e, callback);
@@ -307,16 +329,15 @@ export class DockerSocketHandler extends AgentSocketHandler {
             try {
                 checkLogin(socket);
 
-                if (typeof stackName !== "string" || typeof serviceName !== "string") {
-                    throw new Error("Invalid stackName or serviceName");
+                if (typeof(stackName) !== "string") {
+                    throw new ValidationError("Stack name must be a string");
                 }
+                const serviceNames = parseServiceNames(serviceName);
 
                 const stack = await Stack.getStack(server, stackName, true);
-                await stack.restartService(socket, serviceName);
-                callbackResult({
-                    ok: true,
-                    msg: "Service " + serviceName + " restarted"
-                }, callback);
+                await stack.restartServices(socket, serviceNames);
+                callbackResult(getServiceResult(serviceNames, "Restarted"), callback);
+                server.sendStackList();
             } catch (e) {
                 callbackError(e, callback);
             }

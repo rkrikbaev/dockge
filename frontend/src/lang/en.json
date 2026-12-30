@@ -243,6 +243,8 @@
     "invalidTemplateName": "Invalid template name.",
     "templateHasNoServices": "compose.yaml has no services.",
     "saveAsTemplate": "Save as Template",
+    "selectAllContainers": "Select all",
+    "selectContainer": "Select {0}",
     "stackAccess": "Access",
     "stackAccessDescription": "Operators and viewers only see the stacks assigned to them.",
     "stackAccessNobody": "Not assigned to anyone.",

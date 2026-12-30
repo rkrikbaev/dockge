@@ -153,6 +153,36 @@
                         </button>
                     </div>
 
+                    <!-- Actions for several containers -->
+                    <div v-if="canSelectServices" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        <div class="form-check mb-0 me-2">
+                            <input
+                                id="select-all-services"
+                                type="checkbox"
+                                class="form-check-input"
+                                :checked="allServicesSelected"
+                                :indeterminate="selectedServices.length > 0 && !allServicesSelected"
+                                :disabled="processing"
+                                @change="selectAllServices($event.target.checked)"
+                            />
+                            <label class="form-check-label" for="select-all-services">{{ $t("selectAllContainers") }}</label>
+                        </div>
+                        <div v-if="selectedServices.length > 0" class="d-flex flex-wrap gap-2" role="group">
+                            <button class="btn btn-sm text-nowrap btn-primary" :disabled="processing || selectedStopped.length === 0" @click="startService(selectedStopped)">
+                                <font-awesome-icon icon="play" class="me-1" />
+                                {{ $t("startStack") }} ({{ selectedStopped.length }})
+                            </button>
+                            <button class="btn btn-sm text-nowrap btn-normal" :disabled="processing || selectedRunning.length === 0" @click="restartService(selectedRunning)">
+                                <font-awesome-icon icon="rotate" class="me-1" />
+                                {{ $t("restartStack") }} ({{ selectedRunning.length }})
+                            </button>
+                            <button class="btn btn-sm text-nowrap btn-normal" :disabled="processing || selectedRunning.length === 0" @click="stopService(selectedRunning)">
+                                <font-awesome-icon icon="stop" class="me-1" />
+                                {{ $t("stopStack") }} ({{ selectedRunning.length }})
+                            </button>
+                        </div>
+                    </div>
+
                     <div ref="containerList">
                         <Container
                             v-for="(service, name) in jsonConfig.services"
@@ -162,6 +192,10 @@
                             :first="name === Object.keys(jsonConfig.services)[0]"
                             :serviceStatus="serviceStatusList[name]"
                             :dockerStats="dockerStats"
+                            :selectable="canSelectServices"
+                            :selected="selectedServices.includes(name)"
+                            :processing="processing"
+                            @update:selected="selectService(name, $event)"
                             @start-service="startService"
                             @stop-service="stopService"
                             @restart-service="restartService"
@@ -392,6 +426,7 @@ export default {
             submitted: false,
             showDeleteDialog: false,
             deleteFiles: false,
+            selectedServiceNames: [],
             newContainerName: "",
             stopServiceStatusTimeout: false,
             stopDockerStatsTimeout: false,
@@ -405,6 +440,34 @@ export default {
         deleteWithFiles() {
             return this.deleteFiles || !!this.globalStack?.isSandbox;
         },
+
+        serviceNames() {
+            return Object.keys(this.jsonConfig.services ?? {});
+        },
+
+        canSelectServices() {
+            return this.$root.canOperate && !this.isEditMode && !this.isAdd && this.serviceNames.length > 1;
+        },
+
+        /**
+         * Without the services removed from compose.yaml after they were selected
+         */
+        selectedServices() {
+            return this.serviceNames.filter((name) => this.selectedServiceNames.includes(name));
+        },
+
+        allServicesSelected() {
+            return this.selectedServices.length === this.serviceNames.length;
+        },
+
+        selectedRunning() {
+            return this.selectedServices.filter((name) => this.isServiceRunning(name));
+        },
+
+        selectedStopped() {
+            return this.selectedServices.filter((name) => !this.isServiceRunning(name));
+        },
+
         endpointDisplay() {
             return this.$root.endpointDisplayFunction(this.endpoint);
         },
@@ -984,6 +1047,24 @@ export default {
             this.stack.name = this.stack?.name?.toLowerCase();
         },
 
+        isServiceRunning(name) {
+            return (this.serviceStatusList[name] ?? []).some((instance) => {
+                return [ "running", "healthy", "unhealthy", "starting", "restarting" ].includes(instance.status);
+            });
+        },
+
+        selectService(name, selected) {
+            this.selectedServiceNames = this.selectedServiceNames.filter((item) => item !== name);
+            if (selected) {
+                this.selectedServiceNames.push(name);
+            }
+        },
+
+        selectAllServices(selected) {
+            this.selectedServiceNames = selected ? [ ...this.serviceNames ] : [];
+        },
+
+        // The service actions accept one name or a list of names
         startService(serviceName) {
             this.processing = true;
 
@@ -991,9 +1072,8 @@ export default {
                 this.processing = false;
                 this.$root.toastRes(res);
 
-                if (res.ok) {
-                    this.requestServiceStatus(); // Refresh service status
-                }
+                // Also after an error, some of the services may have changed
+                this.requestServiceStatus();
             });
         },
 
@@ -1004,9 +1084,8 @@ export default {
                 this.processing = false;
                 this.$root.toastRes(res);
 
-                if (res.ok) {
-                    this.requestServiceStatus(); // Refresh service status
-                }
+                // Also after an error, some of the services may have changed
+                this.requestServiceStatus();
             });
         },
 
@@ -1017,9 +1096,8 @@ export default {
                 this.processing = false;
                 this.$root.toastRes(res);
 
-                if (res.ok) {
-                    this.requestServiceStatus(); // Refresh service status
-                }
+                // Also after an error, some of the services may have changed
+                this.requestServiceStatus();
             });
         },
     }

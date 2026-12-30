@@ -2,7 +2,17 @@
     <div class="shadow-box big-padding mb-3 container">
         <div class="row">
             <div class="col-5">
-                <h4>{{ name }}</h4>
+                <h4>
+                    <input
+                        v-if="selectable"
+                        type="checkbox"
+                        class="form-check-input select-service me-2"
+                        :checked="selected"
+                        :disabled="processing"
+                        :aria-label="$t('selectContainer', [ name ])"
+                        @change="$emit('update:selected', $event.target.checked)"
+                    />{{ name }}
+                </h4>
                 <div class="image mb-2">
                     <span class="me-1">{{ imageName }}:</span><span class="tag">{{ imageTag }}</span>
                 </div>
@@ -239,9 +249,22 @@ export default defineComponent({
         dockerStats: {
             type: Object,
             default: null
-        }
+        },
+        selectable: {
+            type: Boolean,
+            default: false,
+        },
+        selected: {
+            type: Boolean,
+            default: false,
+        },
+        processing: {
+            type: Boolean,
+            default: false,
+        },
     },
     emits: [
+        "update:selected",
         "start-service",
         "stop-service",
         "restart-service"
@@ -509,6 +532,12 @@ export default defineComponent({
             flex-wrap: wrap;
             justify-content: end;
         }
+    }
+
+    .select-service {
+        font-size: 1.1rem;
+        margin-top: 0.15em;
+        cursor: pointer;
     }
 
     .stats {
