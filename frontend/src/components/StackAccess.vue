@@ -30,6 +30,13 @@
                     {{ $t("stackAccessAdd") }}
                 </button>
             </form>
+            <div v-else-if="loaded && assignableUserList.length === 0" class="small text-secondary">
+                <template v-if="$root.isAdmin">
+                    {{ $t("stackAccessNoUsersAdmin") }}
+                    <router-link to="/settings/users">{{ $t("stackAccessOpenUsers") }}</router-link>
+                </template>
+                <template v-else>{{ $t("stackAccessNoViewers") }}</template>
+            </div>
         </div>
     </div>
 </template>
@@ -52,6 +59,7 @@ export default {
             assignableUserList: [],
             selectedUserID: null,
             processing: false,
+            loaded: false,
         };
     },
     computed: {
@@ -80,6 +88,7 @@ export default {
                 if (res.ok) {
                     this.userList = res.userList;
                     this.assignableUserList = res.assignableUserList;
+                    this.loaded = true;
                 } else {
                     this.$root.toastRes(res);
                 }

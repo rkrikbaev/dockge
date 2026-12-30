@@ -250,6 +250,9 @@
     "stackAccessAdd": "Assign",
     "stackAccessRemove": "Remove access",
     "stackAccessSaved": "Access saved.",
+    "stackAccessNoUsersAdmin": "There are no operators or viewers yet. Create a user to assign this stack.",
+    "stackAccessOpenUsers": "Open Users",
+    "stackAccessNoViewers": "There are no viewers yet. Ask an administrator to create one.",
     "sandbox": "Launched from a template",
     "Current": "Current"
 }
