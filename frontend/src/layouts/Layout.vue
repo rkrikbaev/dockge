@@ -28,6 +28,12 @@
                 </li>
 
                 <li v-if="$root.loggedIn && $root.canOperate" class="nav-item me-2">
+                    <router-link to="/groups" class="nav-link">
+                        <font-awesome-icon icon="object-group" /> {{ $t("stackGroups") }}
+                    </router-link>
+                </li>
+
+                <li v-if="$root.loggedIn && $root.canOperate" class="nav-item me-2">
                     <router-link to="/templates" class="nav-link">
                         <font-awesome-icon icon="layer-group" /> {{ $t("templates") }}
                     </router-link>

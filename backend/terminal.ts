@@ -1,5 +1,6 @@
 import { DockgeServer } from "./dockge-server";
 import * as os from "node:os";
+import { stripVTControlCharacters } from "node:util";
 import * as pty from "@homebridge/node-pty-prebuilt-multiarch";
 import { LimitQueue } from "./utils/limit-queue";
 import { DockgeSocket } from "./util-server";
@@ -16,6 +17,9 @@ import { log } from "./log";
  */
 export class Terminal {
     protected static terminalMap : Map<string, Terminal> = new Map();
+
+    // Output of the last failed exec(), by terminal name
+    protected static failedOutputMap : Map<string, string> = new Map();
 
     protected _ptyProcess? : pty.IPty;
     protected server : DockgeServer;
@@ -237,10 +241,25 @@ export class Terminal {
             }
 
             terminal.onExit((exitCode : number) => {
+                if (exitCode === 0) {
+                    Terminal.failedOutputMap.delete(terminalName);
+                } else {
+                    Terminal.failedOutputMap.set(terminalName, terminal.getBuffer());
+                }
                 resolve(exitCode);
             });
             terminal.start();
         });
+    }
+
+    /**
+     * Last lines of the output of a failed exec(), to show the reason without the terminal
+     */
+    public static takeFailedOutput(terminalName : string) : string {
+        const output = Terminal.failedOutputMap.get(terminalName) ?? "";
+        Terminal.failedOutputMap.delete(terminalName);
+        const lines = stripVTControlCharacters(output).split(/[\r\n]+/).map((line) => line.trim()).filter((line) => line !== "");
+        return lines.slice(-3).join("\n").slice(-500);
     }
 
     public static getTerminalCount() {

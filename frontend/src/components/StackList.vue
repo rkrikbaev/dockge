@@ -64,11 +64,21 @@
                     <span v-if="agent.endpoint === 'current'">{{ $t("currentEndpoint") }}</span>
                     <span v-else>{{ agent.endpoint }}</span>
                 </div>
-                <StackListItem
-                    v-for="(item, index) in agent.stacks"
-                    v-show="$root.agentCount === 1 || !closedAgents.get(agent.endpoint)" :key="index" :stack="item" :isSelectMode="selectMode"
-                    :isSelected="isSelected" :select="select" :deselect="deselect"
-                />
+                <div v-for="section in getSections(agent)" v-show="$root.agentCount <= 1 || !closedAgents.get(agent.endpoint)" :key="section.key">
+                    <div v-if="section.name" class="group-header" role="button" tabindex="0" @click="toggleGroup(section.key)" @keydown.enter="toggleGroup(section.key)">
+                        <font-awesome-icon :icon="isGroupClosed(section.key) ? 'chevron-circle-right' : 'chevron-circle-down'" class="me-2" />
+                        <span class="group-name" :title="section.name">{{ section.name }}</span>
+                        <span class="badge ms-2" :class="section.running === section.total ? 'bg-primary' : 'bg-secondary'" :title="$t('groupRunningCount', [ section.running, section.total ])">
+                            {{ section.running }}/{{ section.total }}
+                        </span>
+                    </div>
+                    <template v-if="!section.name || !isGroupClosed(section.key)">
+                        <StackListItem
+                            v-for="item in section.stacks" :key="item.name" :stack="item" :isSelectMode="selectMode"
+                            :isSelected="isSelected" :select="select" :deselect="deselect"
+                        />
+                    </template>
+                </div>
             </div>
         </div>
     </div>
@@ -108,6 +118,7 @@ export default {
                 tags: null,
             },
             closedAgents: new Map(),
+            closedGroups: this.loadClosedGroups(),
         };
     },
     computed: {
@@ -297,6 +308,75 @@ export default {
     },
     methods: {
         /**
+         * Split the stacks of an endpoint into groups. Only the stacks of this instance can be grouped.
+         * Without groups there is one section without a name.
+         * @param {object} agent Item of agentStackList
+         * @returns {Array} Sections with key, name, stacks, and the count of running and all stacks
+         */
+        getSections(agent) {
+            const ungrouped = {
+                key: "none",
+                name: "",
+                stacks: agent.stacks,
+            };
+            if (agent.endpoint !== "current") {
+                return [ ungrouped ];
+            }
+
+            const allStacks = Object.values(this.$root.stackList);
+            const sections = this.$root.stackGroupList.map((group) => {
+                // The counter does not depend on the search
+                const members = allStacks.filter((stack) => stack.groupID === group.id);
+                return {
+                    key: String(group.id),
+                    name: group.name,
+                    stacks: agent.stacks.filter((stack) => stack.groupID === group.id),
+                    running: members.filter((stack) => stack.status === RUNNING).length,
+                    total: members.length,
+                };
+            }).filter((section) => section.stacks.length > 0);
+
+            if (sections.length === 0) {
+                return [ ungrouped ];
+            }
+
+            const grouped = new Set(sections.flatMap((section) => section.stacks));
+            ungrouped.stacks = agent.stacks.filter((stack) => !grouped.has(stack));
+            if (ungrouped.stacks.length > 0) {
+                ungrouped.name = this.$t("ungroupedStacks");
+                ungrouped.running = ungrouped.stacks.filter((stack) => stack.status === RUNNING).length;
+                ungrouped.total = ungrouped.stacks.length;
+                sections.push(ungrouped);
+            }
+            return sections;
+        },
+
+        /**
+         * Groups are always open while searching
+         * @param {string} key Key of the section
+         * @returns {boolean} Is the group collapsed?
+         */
+        isGroupClosed(key) {
+            return this.searchText === "" && this.closedGroups.includes(key);
+        },
+
+        toggleGroup(key) {
+            this.closedGroups = this.closedGroups.includes(key)
+                ? this.closedGroups.filter((item) => item !== key)
+                : [ ...this.closedGroups, key ];
+            localStorage.setItem("closedStackGroups", JSON.stringify(this.closedGroups));
+        },
+
+        loadClosedGroups() {
+            try {
+                const list = JSON.parse(localStorage.getItem("closedStackGroups"));
+                return Array.isArray(list) ? list : [];
+            } catch (e) {
+                return [];
+            }
+        },
+
+        /**
          * Handle user scroll
          * @returns {void}
          */
@@ -480,6 +560,29 @@ export default {
     display: flex;
     align-items: center;
     gap: 10px;
+}
+
+.group-header {
+    display: flex;
+    align-items: center;
+    padding: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: $dark-font-color3;
+    cursor: pointer;
+    user-select: none;
+
+    .group-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .badge {
+        flex-shrink: 0;
+        margin-left: auto;
+    }
 }
 
 .agent-select {

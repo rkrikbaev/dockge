@@ -429,6 +429,19 @@ export class Stack {
     }
 
     /**
+     * Names of the compose projects with at least one container that is not stopped.
+     * Unlike the status, a stack with running and exited containers is included.
+     */
+    static async getActiveStackNames() : Promise<Set<string>> {
+        // Without --all, stopped projects are not listed
+        const res = await childProcessAsync.spawn("docker", [ "compose", "ls", "--format", "json" ], {
+            encoding: "utf-8",
+        });
+        const composeList : { Name : string }[] = JSON.parse(res.stdout?.toString() || "[]");
+        return new Set(composeList.map((composeStack) => composeStack.Name));
+    }
+
+    /**
      * Convert the status string from `docker compose ls` to the status number
      * Input Example: "exited(1), running(1)"
      * @param status
@@ -670,22 +683,39 @@ export class Stack {
 
     /**
      * The compose project and service Dockge itself is running in.
-     * The hostname of a container is its ID by default. Undefined if Dockge is not running in a compose container.
+     * Undefined if Dockge is not running in a compose container.
      */
-    protected static async getOwnService(): Promise<{ project: string, service: string } | undefined> {
+    static async getOwnService(): Promise<{ project: string, service: string } | undefined> {
+        // The hostname of a container is its ID by default, but not with "hostname:" or "network_mode: host".
+        // Then the ID is taken from the path of the mounted /etc/hostname.
+        const candidates = [ os.hostname() ];
         try {
-            const res = await childProcessAsync.spawn("docker", [
-                "container", "inspect", "--format",
-                "{{index .Config.Labels \"com.docker.compose.project\"}}/{{index .Config.Labels \"com.docker.compose.service\"}}",
-                os.hostname(),
-            ], {
-                encoding: "utf-8",
-            });
-            const [ project, service ] = (res.stdout?.toString().trim() ?? "").split("/");
-            return project && service ? { project,
-                service } : undefined;
+            const match = (await fsAsync.readFile("/proc/self/mountinfo", "utf-8")).match(/\/containers\/([0-9a-f]{64})\/hostname /);
+            if (match) {
+                candidates.unshift(match[1]);
+            }
         } catch (e) {
-            return undefined;
+            // Not on Linux
         }
+
+        for (const container of candidates) {
+            try {
+                const res = await childProcessAsync.spawn("docker", [
+                    "container", "inspect", "--format",
+                    "{{index .Config.Labels \"com.docker.compose.project\"}}/{{index .Config.Labels \"com.docker.compose.service\"}}",
+                    container,
+                ], {
+                    encoding: "utf-8",
+                });
+                const [ project, service ] = (res.stdout?.toString().trim() ?? "").split("/");
+                if (project && service) {
+                    return { project,
+                        service };
+                }
+            } catch (e) {
+                // No such container
+            }
+        }
+        return undefined;
     }
 }

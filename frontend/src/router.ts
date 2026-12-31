@@ -9,6 +9,7 @@ import Compose from "./pages/Compose.vue";
 import ContainerTerminal from "./pages/ContainerTerminal.vue";
 import FileManager from "./pages/FileManager.vue";
 import Templates from "./pages/Templates.vue";
+import StackGroups from "./pages/StackGroups.vue";
 
 const Settings = () => import("./pages/Settings.vue");
 
@@ -71,6 +72,10 @@ const routes = [
                     {
                         path: "/templates",
                         component: Templates,
+                    },
+                    {
+                        path: "/groups",
+                        component: StackGroups,
                     },
                     {
                         path: "/console",

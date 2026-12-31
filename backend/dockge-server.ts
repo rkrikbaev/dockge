@@ -37,13 +37,15 @@ import { AgentSocketHandler } from "./agent-socket-handler";
 import { AgentSocket } from "../common/agent-socket";
 import { ManageAgentSocketHandler } from "./socket-handlers/manage-agent-socket-handler";
 import { Terminal } from "./terminal";
-import { isValidRole, ROLE_ADMIN } from "../common/roles";
+import { hasRole, isValidRole, ROLE_ADMIN } from "../common/roles";
 import { UserSocketHandler } from "./socket-handlers/user-socket-handler";
 import { ImageSocketHandler } from "./socket-handlers/image-socket-handler";
 import { ContainerFilesSocketHandler } from "./socket-handlers/container-files-socket-handler";
 import { StackFilesSocketHandler } from "./socket-handlers/stack-files-socket-handler";
 import { StackAccessSocketHandler } from "./socket-handlers/stack-access-socket-handler";
 import { TemplateSocketHandler } from "./socket-handlers/template-socket-handler";
+import { StackGroupSocketHandler } from "./socket-handlers/stack-group-socket-handler";
+import { getStackGroupMap, getStackGroups } from "./stack-groups";
 import { canAccessStack, getSandboxNames, loadStackAccess } from "./stack-access";
 
 export class DockgeServer {
@@ -73,6 +75,7 @@ export class DockgeServer {
         new StackFilesSocketHandler(),
         new StackAccessSocketHandler(),
         new TemplateSocketHandler(),
+        new StackGroupSocketHandler(),
     ];
 
     agentProxySocketHandler = new AgentProxySocketHandler();
@@ -618,6 +621,8 @@ export class DockgeServer {
 
         let stackList;
         let sandboxNames;
+        let groupList;
+        let groupMap;
 
         for (let socket of socketList) {
             let dockgeSocket = socket as DockgeSocket;
@@ -629,18 +634,26 @@ export class DockgeServer {
                 if (!stackList) {
                     stackList = await Stack.getStackList(this, useCache);
                     sandboxNames = await getSandboxNames();
+                    groupList = await getStackGroups();
+                    groupMap = await getStackGroupMap();
                 }
 
                 let map : Map<string, object> = new Map();
+                const visibleGroups = new Set<number>();
 
                 for (let [ stackName, stack ] of stackList) {
                     // Operators and viewers only get the stacks assigned to them
                     if (!canAccessStack(dockgeSocket, "", stackName)) {
                         continue;
                     }
+                    const groupID = groupMap?.get(stackName);
+                    if (groupID !== undefined) {
+                        visibleGroups.add(groupID);
+                    }
                     map.set(stackName, {
                         ...stack.toSimpleJSON(dockgeSocket.endpoint),
                         isSandbox: sandboxNames?.has(stackName) ?? false,
+                        groupID,
                     });
                 }
 
@@ -649,6 +662,10 @@ export class DockgeServer {
                     ok: true,
                     stackList: Object.fromEntries(map),
                 });
+
+                // Only an admin gets the groups without a visible stack
+                const isAdmin = hasRole(dockgeSocket.userRole, ROLE_ADMIN);
+                dockgeSocket.emit("stackGroupList", groupList?.filter((group) => isAdmin || visibleGroups.has(group.id)) ?? []);
             }
         }
     }

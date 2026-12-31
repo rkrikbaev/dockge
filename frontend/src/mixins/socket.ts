@@ -37,6 +37,9 @@ export default defineComponent({
 
             stackList: {},
 
+            // Groups of the stacks of this instance: { id, name }
+            stackGroupList: [],
+
             // All stack list from all agents
             allAgentStackList: {} as Record<string, object>,
 
@@ -275,6 +278,10 @@ export default defineComponent({
                         this.allAgentStackList[res.endpoint].stackList = res.stackList;
                     }
                 }
+            });
+
+            socket.on("stackGroupList", (list) => {
+                this.stackGroupList = list;
             });
 
             socket.on("stackStatusList", (res) => {

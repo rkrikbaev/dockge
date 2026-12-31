@@ -208,6 +208,7 @@ export async function removeStack(endpoint : string, stackName : string) : Promi
     }).delete();
     if (endpoint === "") {
         await R.knex("sandbox").where("stack_name", stackName).delete();
+        await R.knex("stack_group_member").where("stack_name", stackName).delete();
     }
     return rows.map((row : { user_id : number }) => row.user_id);
 }
