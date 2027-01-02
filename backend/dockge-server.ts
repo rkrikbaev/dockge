@@ -39,6 +39,7 @@ import { ManageAgentSocketHandler } from "./socket-handlers/manage-agent-socket-
 import { Terminal } from "./terminal";
 import { hasRole, isValidRole, ROLE_ADMIN } from "../common/roles";
 import { UserSocketHandler } from "./socket-handlers/user-socket-handler";
+import { cleanImageUploads } from "./image-upload";
 import { ImageSocketHandler } from "./socket-handlers/image-socket-handler";
 import { ContainerFilesSocketHandler } from "./socket-handlers/container-files-socket-handler";
 import { StackFilesSocketHandler } from "./socket-handlers/stack-files-socket-handler";
@@ -203,6 +204,10 @@ export class DockgeServer {
             log.info("server", "Server Type: HTTP");
             this.httpServer = http.createServer(this.app);
         }
+
+        // By default a request must arrive within 5 minutes, too short to upload a docker image over a slow network.
+        // The headers still have a time limit (headersTimeout).
+        this.httpServer.requestTimeout = 0;
 
         // Binding Routers
         for (const router of this.routerList) {
@@ -417,6 +422,8 @@ export class DockgeServer {
             log.info("server", "No user, need setup");
             this.needSetup = true;
         }
+
+        await cleanImageUploads();
 
         // Listen
         this.httpServer.listen(this.config.port, this.config.hostname, () => {

@@ -113,6 +113,7 @@
 <script>
 import dayjs from "dayjs";
 import { BModal } from "bootstrap-vue-next";
+import { formatSize, uploadToLink } from "../util-frontend";
 
 export default {
     components: {
@@ -283,45 +284,20 @@ export default {
                         return;
                     }
 
-                    // XMLHttpRequest instead of fetch() for the upload progress
-                    const xhr = new XMLHttpRequest();
-                    xhr.open("PUT", this.$root.backendURL() + res.url);
-                    xhr.upload.onprogress = (e) => {
-                        if (e.lengthComputable) {
-                            this.uploading.percent = Math.floor(e.loaded / e.total * 100);
-                        }
-                    };
-                    xhr.onload = () => {
-                        let result;
-                        try {
-                            result = JSON.parse(xhr.responseText);
-                        } catch (e) {
-                            result = {
-                                ok: false,
-                                msg: xhr.statusText,
-                            };
-                        }
+                    uploadToLink(this.$root.backendURL() + res.url, file, (percent) => {
+                        this.uploading.percent = percent;
+                    }).promise.then((result) => {
                         if (result.ok) {
                             resolve();
                         } else {
                             reject(new Error(result.msgi18n ? this.$t(result.msg) : result.msg));
                         }
-                    };
-                    xhr.onerror = () => reject(new Error(this.$t("uploadFailed")));
-                    xhr.send(file);
+                    });
                 });
             });
         },
 
-        formatSize(size) {
-            const units = [ "B", "KB", "MB", "GB", "TB" ];
-            let i = 0;
-            while (size >= 1024 && i < units.length - 1) {
-                size /= 1024;
-                i++;
-            }
-            return (i === 0 ? size : size.toFixed(1)) + " " + units[i];
-        },
+        formatSize,
 
         formatTime(mtime) {
             return mtime ? dayjs.unix(mtime).format("YYYY-MM-DD HH:mm") : "";

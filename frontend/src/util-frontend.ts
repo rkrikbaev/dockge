@@ -186,3 +186,63 @@ export function getToastErrorTimeout() {
     return errorTimeout;
 }
 
+/**
+ * Format a size in bytes, e.g. 1.5 GB
+ * @param {number} size Size in bytes
+ * @returns {string} Formatted size
+ */
+export function formatSize(size : number) {
+    const units = [ "B", "KB", "MB", "GB", "TB" ];
+    let i = 0;
+    while (size >= 1024 && i < units.length - 1) {
+        size /= 1024;
+        i++;
+    }
+    return (i === 0 ? size : size.toFixed(1)) + " " + units[i];
+}
+
+/**
+ * Upload a file as a raw request body to a one-time link
+ * @param {string} url Upload link
+ * @param {File} file File to upload
+ * @param {Function} onProgress Called with the percentage
+ * @returns {object} The request, and a promise of the response: { ok, msg, msgi18n, ... }. A cancelled request resolves with { ok: false, aborted: true }.
+ */
+export function uploadToLink(url : string, file : File, onProgress : (percent : number) => void) {
+    // XMLHttpRequest instead of fetch() for the upload progress
+    const xhr = new XMLHttpRequest();
+    const promise = new Promise((resolve) => {
+        xhr.open("PUT", url);
+        xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+                onProgress(Math.floor(e.loaded / e.total * 100));
+            }
+        };
+        xhr.onload = () => {
+            try {
+                resolve(JSON.parse(xhr.responseText));
+            } catch (e) {
+                // Not from Dockge, e.g. a reverse proxy with a size limit
+                resolve({
+                    ok: false,
+                    msg: xhr.status === 413 ? "uploadRejectedByProxy" : "uploadFailed",
+                    msgi18n: true,
+                });
+            }
+        };
+        xhr.onerror = () => resolve({
+            ok: false,
+            msg: "uploadFailed",
+            msgi18n: true,
+        });
+        xhr.onabort = () => resolve({
+            ok: false,
+            aborted: true,
+        });
+        xhr.send(file);
+    });
+    return {
+        xhr,
+        promise,
+    };
+}

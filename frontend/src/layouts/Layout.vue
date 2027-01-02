@@ -40,6 +40,12 @@
                 </li>
 
                 <li v-if="$root.loggedIn && $root.isAdmin" class="nav-item me-2">
+                    <router-link to="/images" class="nav-link">
+                        <font-awesome-icon icon="images" /> {{ $t("images") }}
+                    </router-link>
+                </li>
+
+                <li v-if="$root.loggedIn && $root.isAdmin" class="nav-item me-2">
                     <router-link to="/console" class="nav-link">
                         <font-awesome-icon icon="terminal" /> {{ $t("console") }}
                     </router-link>

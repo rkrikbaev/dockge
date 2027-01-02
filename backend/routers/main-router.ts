@@ -22,6 +22,7 @@ import {
 } from "../socket-handlers/stack-files-socket-handler";
 import { StackFiles } from "../stack-files";
 import { pipeline } from "stream/promises";
+import { discardImageUpload, IMAGE_UPLOAD_LINK, ImageUploadRequest, receiveImageUpload } from "../image-upload";
 
 export class MainRouter extends Router {
     create(app: Express, server: DockgeServer): ExpressRouter {
@@ -77,6 +78,41 @@ export class MainRouter extends Router {
                     child.kill();
                 }
             });
+        });
+
+        // Upload an archive of docker images (raw request body), returns what it contains. The link is created by "createImageUpload".
+        router.put("/api/image-upload/:token", async (request, response) => {
+            const upload = consumeOneTimeToken<ImageUploadRequest>(IMAGE_UPLOAD_LINK, request.params.token);
+
+            if (!upload || Number(request.headers["content-length"]) !== upload.size) {
+                response.status(upload ? 400 : 404).json({
+                    ok: false,
+                    msg: upload ? "Content-Length does not match the file size." : "The upload link is invalid or expired.",
+                });
+                return;
+            }
+
+            try {
+                const result = await receiveImageUpload(upload, request);
+                if (response.destroyed) {
+                    // Cancelled while the archive was checked
+                    await discardImageUpload(result.id);
+                    return;
+                }
+                response.json({
+                    ok: true,
+                    ...result,
+                });
+            } catch (e) {
+                log.error("image-upload", `Upload of ${JSON.stringify(upload.fileName)} failed: ${e}`);
+                if (!response.headersSent && !response.destroyed) {
+                    response.status(500).json({
+                        ok: false,
+                        msg: e instanceof Error ? e.message : "uploadFailed",
+                        msgi18n: true,
+                    });
+                }
+            }
         });
 
         // Download a file (as is) or a directory (.tar.gz) of a container. The link is created by "createContainerFileDownload".

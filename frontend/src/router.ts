@@ -10,6 +10,7 @@ import ContainerTerminal from "./pages/ContainerTerminal.vue";
 import FileManager from "./pages/FileManager.vue";
 import Templates from "./pages/Templates.vue";
 import StackGroups from "./pages/StackGroups.vue";
+import Images from "./pages/Images.vue";
 
 const Settings = () => import("./pages/Settings.vue");
 
@@ -76,6 +77,10 @@ const routes = [
                     {
                         path: "/groups",
                         component: StackGroups,
+                    },
+                    {
+                        path: "/images",
+                        component: Images,
                     },
                     {
                         path: "/console",
